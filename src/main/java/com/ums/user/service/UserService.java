@@ -8,8 +8,12 @@ import com.ums.user.exception.UserNotFoundException;
 import com.ums.user.model.User;
 import com.ums.user.repository.UserRepository;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.query.Order;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
@@ -23,6 +27,8 @@ public class UserService {
     private final UserRepository userRepository;
     //private final WebClient webClient; //use without Eureka
     private final WebClient.Builder webClientBuilder;
+    /**@Autowired
+    private PasswordEncoder passwordEncoder;**/
 
    /**
     // constructor Injection
@@ -30,6 +36,31 @@ public class UserService {
         this.userRepository = userRepository;
     }**/
 
+   //LOGIN
+   /**public UserResponse registerUser(UserRequest request) {
+
+       // 🔹 Check if user already exists
+       if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+           throw new RuntimeException("User already exists");
+       }
+
+       // 🔹 Create new user
+       User user = new User();
+       user.setEmail(request.getEmail());
+
+       // 🔐 Encrypt password
+       user.setPassword(passwordEncoder.encode(request.getPassword()));
+
+       // 🔹 Save user
+       User savedUser = userRepository.save(user);
+
+       // 🔹 Convert to response
+       UserResponse response = new UserResponse();
+       response.setId(savedUser.getId());
+       response.setEmail(savedUser.getEmail());
+
+       return response;
+   }**/
     // CREATE
     public UserResponse createUser(UserRequest newUser) {
         User user = new User();
@@ -49,14 +80,18 @@ public class UserService {
     }
 
     // READ BY ID
+    @Cacheable(value = "users", key = "#id")
     public UserResponse getUser(Long id) {
         User user= userRepository.findById(id).orElseThrow(()->new UserNotFoundException("User Not Found with id:"+ id));
         return new UserResponse(user.getId(), user.getName(), user.getEmail());
     }
     //get User With Orders List
+  //  @Cacheable(value = "users", key = "'user-orders-' + #id", unless = "#result == null")
+    @RateLimiter(name = "orderService", fallbackMethod = "rateLimitFallback")
+    @Retry(name = "orderService")
     @CircuitBreaker(name = "orderService", fallbackMethod = "fallbackOrders")
     public UserWithOrdersResponse getUserWithOrders(Long id) {
-
+        System.out.println("Fetching from DB...");
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
 
@@ -76,6 +111,15 @@ public class UserService {
                 .orders(orders)
                 .build();
     }
+    public UserWithOrdersResponse rateLimitFallback(Long id, Exception ex) {
+
+        return UserWithOrdersResponse.builder()
+                .id(id)
+                .name("Rate limit exceeded")
+                .email("Try again later")
+                .orders(List.of())
+                .build();
+    }
     public UserWithOrdersResponse fallbackOrders(Long id, Exception ex) {
 
         User user = userRepository.findById(id)
@@ -90,7 +134,9 @@ public class UserService {
     }
 
     // UPDATE User
+    @CachePut(value = "users", key = "#id")
     public UserResponse updateUser(Long id, UserRequest userRequest) {
+
         User user = new User(id, userRequest.getName(), userRequest.getEmail());
         User updateUser= userRepository.update(id, user);
 
@@ -101,6 +147,7 @@ public class UserService {
     }
 
     // DELETE
+    @CacheEvict(value = "users", key = "#id")
     public void deleteUser(Long id) {
         userRepository.delete(id);
     }

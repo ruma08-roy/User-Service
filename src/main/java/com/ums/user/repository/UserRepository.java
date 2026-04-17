@@ -12,6 +12,10 @@ public class UserRepository {
     private Map<Long, User> map = new HashMap<>();
     private Long idCounter = 1L;
 
+    Optional<User> findByEmail(String email) {
+        return null;
+    }
+
     public User save(User user) {
         user.setId(idCounter++);
         map.put(user.getId(), user);

@@ -25,13 +25,27 @@ public class UserController {
         this.userService = userService;
     }
 
+    //LOGIN
+    /** @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody UserRequest request) {
+        String token = userService.login(request);
+
+        return ResponseEntity.ok().body(
+                java.util.Map.of("token", token)
+        );
+    }**/
     // CREATE
     @PostMapping
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest newUser) {
          UserResponse userResponse= userService.createUser(newUser);
         return ResponseEntity.ok(userResponse);
     }
-
+    // REGISTER
+    /**@PostMapping("/register")
+    public ResponseEntity<UserResponse> register(@Valid @RequestBody UserRequest request) {
+        UserResponse userResponse = userService.registerUser(request);
+        return ResponseEntity.ok(userResponse);
+    }**/
     // READ ALL
     @GetMapping
     public List<UserResponse> getAll() {
